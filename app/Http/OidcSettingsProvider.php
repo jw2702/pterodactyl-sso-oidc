@@ -91,6 +91,52 @@ trait OidcSettingsProvider
     }
 
     /**
+     * Constrains a caller-supplied post-login target (?redirect_to=) to a
+     * same-origin relative path before it is ever used as a Location
+     * header. Anything else falls back to the panel root.
+     *
+     * Laravel's redirect()/UrlGenerator::to() passes a value that already
+     * looks like a URL straight through (isValidUrl() accepts anything
+     * with a scheme, and also a protocol-relative //host), so an
+     * unvalidated value here is an open redirect (CWE-601): a link on the
+     * panel's own trusted host that lands the victim on an attacker
+     * origin after a genuine login - prime phishing material.
+     *
+     * Only a single leading "/" followed by something that cannot be read
+     * as an authority is accepted:
+     *   - "//evil.example"  protocol-relative URL
+     *   - "/\evil.example"  backslash variant browsers normalize to "//"
+     *   - "https://evil.example", "javascript:..." any scheme at all
+     *   - control characters (CR/LF/TAB/NUL) used to smuggle headers or
+     *     confuse URL parsers
+     * are all rejected rather than sanitized, since there is no legitimate
+     * reason for this extension to send a user off-site after login.
+     */
+    protected function sanitizeIntendedPath(mixed $target): string
+    {
+        if (!is_string($target) || $target === '') {
+            return '/';
+        }
+
+        // Reject control characters outright (CR/LF/TAB/NUL and friends)
+        // instead of stripping them - a value containing them is never a
+        // legitimate panel path.
+        if (preg_match('/[\x00-\x1F\x7F]/', $target)) {
+            return '/';
+        }
+
+        // Must be an absolute path on this host, and must not be readable
+        // as an authority ("//host", "/\host") or carry a scheme.
+        if (!str_starts_with($target, '/')
+            || str_starts_with($target, '//')
+            || str_starts_with($target, '/\\')) {
+            return '/';
+        }
+
+        return $target;
+    }
+
+    /**
      * Builds an absolute extension URL from the configured app.url, rather
      * than the global url()/request()-based helpers - those infer the
      * scheme from the current request, which is wrong (http instead of

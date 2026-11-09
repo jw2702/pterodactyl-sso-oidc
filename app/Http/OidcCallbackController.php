@@ -31,7 +31,7 @@ class OidcCallbackController extends Controller
         $expectedState = $request->session()->pull('ssooidc.state');
         $expectedNonce = $request->session()->pull('ssooidc.nonce');
         $codeVerifier = $request->session()->pull('ssooidc.code_verifier');
-        $intended = $request->session()->pull('ssooidc.intended', '/');
+        $intended = $this->sanitizeIntendedPath($request->session()->pull('ssooidc.intended', '/'));
 
         $error = $request->query('error');
         if ($error) {
@@ -123,7 +123,10 @@ class OidcCallbackController extends Controller
             })->afterResponse();
         }
 
-        return redirect($intended ?: '/');
+        // $intended is already constrained to a same-origin relative path
+        // by sanitizeIntendedPath() above - never a caller-controlled
+        // absolute or protocol-relative URL.
+        return redirect($intended);
     }
 
     /**
