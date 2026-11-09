@@ -18,8 +18,16 @@ jobs:
         run: |
           VERSION="${{ github.ref_name }}"
           CLEAN_VERSION="${VERSION#v}"
-          sed -i "s/^version:.*/version: \"$CLEAN_VERSION\"/" conf.yml
+          # `version:` sits indented under `info:`, so the pattern has to
+          # allow leading whitespace (and preserve it). An earlier `^version:`
+          # anchored at column 0 silently matched nothing, which is how
+          # v1.0.0 shipped a .blueprint still declaring 0.0.0.
+          sed -i -E "s/^([[:space:]]*)version:.*/\1version: \"$CLEAN_VERSION\"/" conf.yml
           echo "Updated conf.yml version to: $CLEAN_VERSION"
+          # Fail loudly rather than publishing a mislabelled build if the
+          # substitution ever stops matching again.
+          grep -q "version: \"$CLEAN_VERSION\"" conf.yml \
+            || { echo "::error::conf.yml version was not updated to $CLEAN_VERSION"; exit 1; }
 
       - name: Build Blueprint extension
         uses: blueprint-community/action-export@main

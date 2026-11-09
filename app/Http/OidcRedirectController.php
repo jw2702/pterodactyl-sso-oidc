@@ -37,7 +37,15 @@ class OidcRedirectController extends Controller
         $request->session()->put('ssooidc.state', $state);
         $request->session()->put('ssooidc.nonce', $nonce);
         $request->session()->put('ssooidc.code_verifier', $codeVerifier);
-        $request->session()->put('ssooidc.intended', $request->query('redirect_to', '/'));
+        // Validated here, not just at the point of use: an off-site
+        // ?redirect_to= never makes it into the session in the first place.
+        // Re-checked in OidcCallbackController as well, so a value planted
+        // by an older/other code path can't reach the Location header
+        // either (CWE-601, open redirect).
+        $request->session()->put(
+            'ssooidc.intended',
+            $this->sanitizeIntendedPath($request->query('redirect_to', '/'))
+        );
 
         // Optional UX nicety: if the caller already knows who's likely
         // logging in (e.g. a link built with ?login_hint=user@example.com),
